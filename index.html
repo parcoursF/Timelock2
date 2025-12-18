@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Timelock</title>
+  <style>
+    body{font-family:system-ui,Arial,sans-serif;margin:0;padding:16px}
+    .card{max-width:560px;margin:0 auto;border:1px solid #ddd;border-radius:14px;padding:16px}
+    .badge{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid #ddd;font-size:12px}
+    .muted{opacity:.75;font-size:14px}
+  </style>
+</head>
+<body>
+  <div class="card" id="app"></div>
+
+<script>
+  const KEY = "pf_lock_until_ms";
+  const DAY = 24*60*60*1000;
+
+  const qs = new URLSearchParams(location.search);
+  const mode = qs.get("mode");       // "check" (optionnel)
+  const result = qs.get("result");   // "fail" | "pass" (optionnel)
+
+  const now = () => Date.now();
+
+  function getLockUntil(){
+    const v = localStorage.getItem(KEY);
+    const n = v ? Number(v) : 0;
+    return Number.isFinite(n) ? n : 0;
+  }
+  function setLock24h(){
+    localStorage.setItem(KEY, String(now() + DAY));
+  }
+  function clearLock(){
+    localStorage.removeItem(KEY);
+  }
+  function fmt(ms){
+    const sec = Math.max(0, Math.ceil(ms/1000));
+    const h = Math.floor(sec/3600);
+    const m = Math.floor((sec%3600)/60);
+    const s = sec%60;
+    if (h>0) return `${h}h${String(m).padStart(2,"0")}m`;
+    if (m>0) return `${m}m${String(s).padStart(2,"0")}s`;
+    return `${s}s`;
+  }
+
+  const app = document.getElementById("app");
+  let timer = null;
+
+  function renderLocked(lockUntil){
+    app.innerHTML = `
+      <h2>⛔ Accès bloqué</h2>
+      <p>Reviens plus tard. Temps restant : <span class="badge" id="t">${fmt(lockUntil-now())}</span></p>
+      <p class="muted">Tu peux fermer cette fenêtre.</p>
+    `;
+    if (timer) clearInterval(timer);
+    timer = setInterval(() => {
+      const lu = getLockUntil();
+      if (now() >= lu){
+        clearInterval(timer); timer=null;
+        render();
+        return;
+      }
+      const el = document.getElementById("t");
+      if (el) el.textContent = fmt(lu-now());
+    }, 1000);
+  }
+
+  function renderUnlocked(){
+    if (timer) { clearInterval(timer); timer=null; }
+    app.innerHTML = `
+      <h2>✅ OK</h2>
+      <p>Tu n’es pas bloqué(e). Tu peux fermer cette fenêtre.</p>
+      <p class="muted">(Si tu viens d’avoir “bravo”, c’est normal.)</p>
+    `;
+  }
+
+  function render(){
+    // 1) appliquer la commande (si appelée avec result)
+    if (result === "fail") setLock24h();
+    if (result === "pass") clearLock();
+
+    // 2) afficher l'état actuel
+    const lockUntil = getLockUntil();
+    if (now() < lockUntil) renderLocked(lockUntil);
+    else renderUnlocked();
+  }
+
+  render();
+</script>
+</body>
+</html>
